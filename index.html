@@ -3,7 +3,12 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>App</title>
+    <title>Lanternfall</title>
+    <style>
+      /* A black page with the game centred; it never scrolls, so the arrow keys only steer. */
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #000; }
+      #root { height: 100%; display: flex; align-items: center; justify-content: center; }
+    </style>
   </head>
   <body>
     <div id="root"></div>
