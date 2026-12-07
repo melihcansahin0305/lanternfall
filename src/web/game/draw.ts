@@ -1,11 +1,22 @@
 import { type GameState, isOver, PLAYER_RADIUS, ROOM_HEIGHT, ROOM_WIDTH } from "./sim";
 
+const PALE = "#f4dca8"; // the player and the words
+const RUN_TEXT = ["Arrows / WASD to move"];
+
+// The words on screen for a state, kept apart from the drawing so a test can read them. With
+// no title screen, the run is where the movement keys are shown; the death screen says how the
+// run went and which key starts the next one.
+export function screenText(state: GameState): readonly string[] {
+  if (!isOver(state)) return RUN_TEXT;
+  return ["The light went out", `Depth ${state.depth}`, `Time ${formatRunTime(state.time)}`, "R to go again"];
+}
+
 // Draws one frame of the state with plain shapes. It reads the state and decides nothing.
 export function draw(ctx: CanvasRenderingContext2D, state: GameState): void {
   ctx.fillStyle = "#000";
   ctx.fillRect(0, 0, ROOM_WIDTH, ROOM_HEIGHT);
   if (isOver(state)) {
-    drawDeathScreen(ctx, state);
+    writeLines(ctx, screenText(state), ROOM_HEIGHT / 2, 28);
     return;
   }
 
@@ -25,26 +36,25 @@ export function draw(ctx: CanvasRenderingContext2D, state: GameState): void {
   ctx.strokeRect(0, 0, ROOM_WIDTH, ROOM_HEIGHT);
   ctx.restore();
 
-  // The player is drawn outside the clip, so they stay visible as the light closes in.
-  ctx.fillStyle = "#f4dca8";
+  // The keys sit small along the bottom edge, clear of the player's starting place.
+  writeLines(ctx, screenText(state), ROOM_HEIGHT - 24, 18);
+
+  // The player is drawn last and outside the clip, so they stay visible as the light closes in.
+  ctx.fillStyle = PALE;
   ctx.beginPath();
   ctx.arc(x, y, PLAYER_RADIUS, 0, Math.PI * 2);
   ctx.fill();
 }
 
-export function deathScreenLines(state: GameState): string[] {
-  return ["The light went out", `Depth ${state.depth}`, `Time ${formatRunTime(state.time)}`, "R to go again"];
-}
-
-function drawDeathScreen(ctx: CanvasRenderingContext2D, state: GameState): void {
-  const lines = deathScreenLines(state);
-  const lineHeight = 44;
-  ctx.fillStyle = "#f4dca8";
-  ctx.font = "28px system-ui, sans-serif";
+// Writes `lines`, `size` pixels tall, centred across the canvas and around height `y`.
+function writeLines(ctx: CanvasRenderingContext2D, lines: readonly string[], y: number, size: number): void {
+  const lineHeight = size * 1.6;
+  ctx.fillStyle = PALE;
+  ctx.font = `${size}px system-ui, sans-serif`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   lines.forEach((line, i) => {
-    ctx.fillText(line, ROOM_WIDTH / 2, ROOM_HEIGHT / 2 + (i - (lines.length - 1) / 2) * lineHeight);
+    ctx.fillText(line, ROOM_WIDTH / 2, y + (i - (lines.length - 1) / 2) * lineHeight);
   });
 }
 
