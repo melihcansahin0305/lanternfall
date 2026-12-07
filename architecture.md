@@ -36,7 +36,7 @@
 - **Run:** one per life. Recorded as two events in the scaffold's `events` table: `run_started` (run id, player id, seed, time) and `run_ended` (run id, depth reached, length, cause). A run with no `run_ended` was abandoned (tab closed).
 - **Time:** an event's time is the server's clock when the event arrives. The browser sends no clock, so the 60-second rule compares two times from the same clock.
 - **Seed:** each run has one. The page's first comes from `crypto.getRandomValues`; each restart derives the next from the last, so the simulation holds no randomness.
-- **Restart within 60s:** derived by `bun run stats`, never stored: a finished run counts when the same player's next `run_started` is within 60 seconds of its `run_ended`. "Next" is the player's first start after this run's own start, so a restart that reaches the server a moment before the death it follows (R held: both are sent in the same frame) still counts.
+- **Restart within 60s:** derived by `bun run stats`, never stored: a finished run counts when the same player's next `run_started` is within 60 seconds of its `run_ended`. A start that reaches the server up to 60 seconds before the death also counts, as long as that run started after the dead one: with R held, the death and the next start are sent in the same frame and can arrive in either order.
 - **Median run length:** over finished runs, in whole seconds.
 
 ## Boundaries

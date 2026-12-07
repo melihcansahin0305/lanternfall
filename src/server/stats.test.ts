@@ -74,21 +74,47 @@ test("a restart that reaches the server just before the death it follows still c
   ]);
 });
 
-test("bun run stats prints the four lines with zeros when there is no database yet, and makes none", () => {
-  const empty = mkdtempSync(join(tmpdir(), "stats-test-"));
+test("later runs that started long before a death do not make that death a restart", () => {
+  // Player E keeps a1 open in one tab and plays a2 and a3 in another.
+  // Counted by hand: a2 restarted by a3; a1 has no start of E within 60 s of its end.
+  expect(
+    linesFor([
+      [0, start("a1", "E")],
+      [10, start("a2", "E")],
+      [85, end("a2", 75)],
+      [87, start("a3", "E")],
+      [600, end("a1", 77)], // the hidden tab paused a1's clock
+    ]),
+  ).toEqual(["runs: 3", "finished_runs: 2", "restart_within_60s: 1/2 (50%)", "median_run_seconds: 76"]);
+});
+
+test("bun run stats prints zeros before DATA_DIR has a database, without making one, then the runs stored there", () => {
+  const dataDir = mkdtempSync(join(tmpdir(), "stats-test-"));
+  const stats = () =>
+    Bun.spawnSync([process.execPath, "scripts/stats.ts"], { env: { ...process.env, DATA_DIR: dataDir }, stdout: "pipe" })
+      .stdout.toString()
+      .trim()
+      .split(/\r?\n/);
   try {
-    const stats = Bun.spawnSync([process.execPath, "scripts/stats.ts"], {
-      env: { ...process.env, DATA_DIR: empty },
-      stdout: "pipe",
-    });
-    expect(stats.stdout.toString().trim().split(/\r?\n/)).toEqual([
+    expect(stats()).toEqual([
       "runs: 0",
       "finished_runs: 0",
       "restart_within_60s: 0/0 (0%)",
       "median_run_seconds: 0",
     ]);
-    expect(existsSync(join(empty, "app.db"))).toBe(false);
+    expect(existsSync(join(dataDir, "app.db"))).toBe(false);
+
+    const db = openDb(join(dataDir, "app.db")); // where the server keeps it
+    recordEvent(db, start("d1", "D"), new Date(T0));
+    recordEvent(db, end("d1", 70), new Date(T0 + 70_000));
+    db.close();
+    expect(stats()).toEqual([
+      "runs: 1",
+      "finished_runs: 1",
+      "restart_within_60s: 0/1 (0%)",
+      "median_run_seconds: 70",
+    ]);
   } finally {
-    rmSync(empty, { recursive: true, force: true });
+    rmSync(dataDir, { recursive: true, force: true });
   }
 });

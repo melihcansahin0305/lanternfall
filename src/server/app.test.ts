@@ -5,7 +5,8 @@ import { join } from "node:path";
 import type { Database } from "bun:sqlite";
 import { createApp } from "./app";
 import { openDb, readRunEvents } from "./db";
-import { DARKNESS, RUN_ENDED, RUN_STARTED } from "./events";
+import { postRunEvent } from "../web/game/telemetry";
+import { DARKNESS, RUN_ENDED, RUN_STARTED, type RunEnded, type RunStarted } from "./events";
 
 let dir: string;
 let db: Database;
@@ -20,8 +21,8 @@ afterEach(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-const START = { type: RUN_STARTED, runId: "run-1", playerId: "player-1", seed: 4_000_000_000 };
-const END = { type: RUN_ENDED, runId: "run-1", depth: 1, seconds: 75.2, cause: DARKNESS };
+const START: RunStarted = { type: RUN_STARTED, runId: "run-1", playerId: "player-1", seed: 4_000_000_000 };
+const END: RunEnded = { type: RUN_ENDED, runId: "run-1", depth: 1, seconds: 75.2, cause: DARKNESS };
 
 async function post(body: string): Promise<Response> {
   return createApp(db).request("/api/events", {
@@ -37,10 +38,14 @@ test("health answers ok", async () => {
   expect(await res.text()).toBe("ok");
 });
 
-test("a run's start and end are stored with their fields and the time they arrived", async () => {
+test("a run's start and end, as the game sends them, are stored with their fields and the time they arrived", async () => {
+  const app = createApp(db);
   const before = Date.now();
-  expect((await post(JSON.stringify(START))).status).toBe(204);
-  expect((await post(JSON.stringify(END))).status).toBe(204);
+  for (const event of [START, END]) {
+    let answer: Promise<Response> | undefined;
+    postRunEvent(event, (url, init) => (answer = Promise.resolve(app.request(url, init))));
+    expect((await answer!).status).toBe(204);
+  }
 
   const stored = readRunEvents(db);
   expect(stored.map(({ at, ...event }) => event)).toEqual([START, END]);
@@ -57,6 +62,7 @@ test("a body that is not a well-formed run event is refused and nothing is store
     JSON.stringify({ ...START, type: "opened" }),
     JSON.stringify({ ...START, runId: undefined }),
     JSON.stringify({ ...START, runId: "has spaces" }),
+    JSON.stringify({ ...START, playerId: undefined }),
     JSON.stringify({ ...START, seed: 1.5 }),
     JSON.stringify({ ...END, depth: 0 }),
     JSON.stringify({ ...END, seconds: -1 }),
