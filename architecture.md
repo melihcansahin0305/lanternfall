@@ -20,19 +20,23 @@
   - The simulation (player, light, oil, exit, floors, later enemies) is pure: it advances by a time step from input and state, with no canvas, DOM or clock access, so `bun test` covers it.
   - The loop runs on `requestAnimationFrame` with a fixed time step and draws the state to the canvas.
   - Input maps arrow keys, WASD, R and F.
-  - Telemetry sends run start and run end to the API without blocking the loop; failures are logged to the console and dropped.
+  - Telemetry (`telemetry.ts`) sends run start and run end to the API without blocking the loop; failures are logged to the console and dropped. It watches `isOver` after every step, so it keeps no second idea of when a run ends.
   - Floor generation (Phase 2) takes a seed and a depth and returns a floor; randomness comes only from a seeded generator.
-- `src/server/app.ts`: `/health`, and routes under `/api` to record a run's start, record its end, and (Phase 4) list a player's recent runs.
-- `src/server/db.ts`: the SQLite file, its tables, `EVENT_TYPES` (`run_started`, `run_ended`) and `DEATH_CAUSES` (`darkness`, and in Phase 3 `enemy`). Schema changes are additive.
+- `src/server/app.ts`: `/health`, `POST /api/events` to record a run's start or end (1 KB cap; 204 stored, 400 not a run event, 413 too large), and (Phase 4) a route to list a player's recent runs.
+- `src/server/events.ts`: `EVENT_TYPES` (`run_started`, `run_ended`), `DEATH_CAUSES` (`darkness`, and in Phase 3 `enemy`), the shape of each run event, and `parseRunEvent`, which accepts only a well-formed one. It imports nothing, so the game imports it too.
+- `src/server/db.ts`: the SQLite file and its tables; it adds missing columns to a file made by an older version. Writes run events and reads them back. Schema changes are additive.
+- `src/server/stats.ts`: works out the bet's four lines from the recorded run events, with no database or clock.
 - `src/server/main.ts`: production entry; reads `PORT` and `DATA_DIR` (default `data/`).
-- `scripts/stats.ts`: `bun run stats`. Reads run events and prints the four lines defined in `PRD.md`'s bet, zeros included.
+- `scripts/stats.ts`: `bun run stats`. Reads run events from `DATA_DIR` and prints the four lines defined in `PRD.md`'s bet, zeros included.
 - Tests are `*.test.ts` beside the code.
 - Data lives in one SQLite file under `DATA_DIR`, created on first start, never committed.
 
 ## Data
 - **Player:** a random id the browser creates on first visit and keeps in local storage. No account.
 - **Run:** one per life. Recorded as two events in the scaffold's `events` table: `run_started` (run id, player id, seed, time) and `run_ended` (run id, depth reached, length, cause). A run with no `run_ended` was abandoned (tab closed).
-- **Restart within 60s:** derived by `bun run stats`, never stored: a finished run counts when the same player's next `run_started` is within 60 seconds of its `run_ended`.
+- **Time:** an event's time is the server's clock when the event arrives. The browser sends no clock, so the 60-second rule compares two times from the same clock.
+- **Seed:** each run has one. The page's first comes from `crypto.getRandomValues`; each restart derives the next from the last, so the simulation holds no randomness.
+- **Restart within 60s:** derived by `bun run stats`, never stored: a finished run counts when the same player's next `run_started` is within 60 seconds of its `run_ended`. "Next" is the player's first start after this run's own start, so a restart that reaches the server a moment before the death it follows (R held: both are sent in the same frame) still counts.
 - **Median run length:** over finished runs, in whole seconds.
 
 ## Boundaries

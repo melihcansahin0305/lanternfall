@@ -4,7 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Database } from "bun:sqlite";
 import { createApp } from "./app";
-import { openDb, recordEvent } from "./db";
+import { openDb, readRunEvents } from "./db";
+import { DARKNESS, RUN_ENDED, RUN_STARTED } from "./events";
 
 let dir: string;
 let db: Database;
@@ -19,25 +20,54 @@ afterEach(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
+const START = { type: RUN_STARTED, runId: "run-1", playerId: "player-1", seed: 4_000_000_000 };
+const END = { type: RUN_ENDED, runId: "run-1", depth: 1, seconds: 75.2, cause: DARKNESS };
+
+async function post(body: string): Promise<Response> {
+  return createApp(db).request("/api/events", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body,
+  });
+}
+
 test("health answers ok", async () => {
   const res = await createApp(db).request("/health");
   expect(res.status).toBe(200);
   expect(await res.text()).toBe("ok");
 });
 
-test("events are counted by type, with zeros for types not seen", async () => {
-  expect(await (await createApp(db).request("/api/events/count")).json()).toEqual({ opened: 0 });
-  recordEvent(db, "opened");
-  recordEvent(db, "opened");
-  expect(await (await createApp(db).request("/api/events/count")).json()).toEqual({ opened: 2 });
+test("a run's start and end are stored with their fields and the time they arrived", async () => {
+  const before = Date.now();
+  expect((await post(JSON.stringify(START))).status).toBe(204);
+  expect((await post(JSON.stringify(END))).status).toBe(204);
+
+  const stored = readRunEvents(db);
+  expect(stored.map(({ at, ...event }) => event)).toEqual([START, END]);
+  for (const { at } of stored) {
+    expect(at.getTime()).toBeGreaterThanOrEqual(before);
+    expect(at.getTime()).toBeLessThanOrEqual(Date.now());
+  }
 });
 
-test("stats prints the same format with no database at all", () => {
-  const empty = mkdtempSync(join(tmpdir(), "stats-test-"));
-  try {
-    const p = Bun.spawnSync(["bun", "scripts/stats.ts"], { env: { ...process.env, DATA_DIR: empty }, stdout: "pipe" });
-    expect(p.stdout.toString().trim()).toBe("opened 0");
-  } finally {
-    rmSync(empty, { recursive: true, force: true });
-  }
+test("a body that is not a well-formed run event is refused and nothing is stored", async () => {
+  const malformed = [
+    "{not json",
+    JSON.stringify(null),
+    JSON.stringify({ ...START, type: "opened" }),
+    JSON.stringify({ ...START, runId: undefined }),
+    JSON.stringify({ ...START, runId: "has spaces" }),
+    JSON.stringify({ ...START, seed: 1.5 }),
+    JSON.stringify({ ...END, depth: 0 }),
+    JSON.stringify({ ...END, seconds: -1 }),
+    JSON.stringify({ ...END, cause: "boredom" }),
+  ];
+  for (const body of malformed) expect({ body, status: (await post(body)).status }).toEqual({ body, status: 400 });
+  expect(readRunEvents(db)).toEqual([]);
+});
+
+test("a body over the size cap is refused and nothing is stored", async () => {
+  const res = await post(JSON.stringify({ ...START, padding: "x".repeat(2048) }));
+  expect(res.status).toBe(413);
+  expect(readRunEvents(db)).toEqual([]);
 });
