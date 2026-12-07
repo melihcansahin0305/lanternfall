@@ -1,9 +1,9 @@
-// The first screen. Phase 1 replaces this with the product's one most important action.
+import { useEffect, useRef } from "react";
+import { startGame } from "./game/loop";
+
+// The shell only mounts the canvas and starts the game; the game itself lives in ./game.
 export function App() {
-  return (
-    <main style={{ fontFamily: "system-ui, sans-serif", maxWidth: 640, margin: "2rem auto", padding: "0 1rem" }}>
-      <h1>It runs.</h1>
-      <p>Phase 1 of your PRD replaces this screen.</p>
-    </main>
-  );
+  const canvas = useRef<HTMLCanvasElement>(null);
+  useEffect(() => startGame(canvas.current!), []);
+  return <canvas ref={canvas} />;
 }
