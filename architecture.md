@@ -21,7 +21,7 @@
   - The loop runs on `requestAnimationFrame` with a fixed time step and draws the state to the canvas.
   - Input maps arrow keys, WASD, R and F.
   - Telemetry (`telemetry.ts`) sends run start and run end to the API without blocking the loop; failures are logged to the console and dropped. It watches `isOver` after every step, so it keeps no second idea of when a run ends.
-  - Floor generation (Phase 2) takes a seed and a depth and returns a floor; randomness comes only from a seeded generator.
+  - Floor generation takes the run's seed and a depth and returns a floor: one open room with oil and an exit until Phase 2 adds rooms and walls. Randomness comes only from the seeded generator in `random.ts`.
 - `src/server/app.ts`: `/health`, `POST /api/events` to record a run's start or end (1 KB cap; 204 stored, 400 not a run event, 413 too large), and (Phase 4) a route to list a player's recent runs.
 - `src/server/events.ts`: `EVENT_TYPES` (`run_started`, `run_ended`), `DEATH_CAUSES` (`darkness`, and in Phase 3 `enemy`), the shape of each run event, and `parseRunEvent`, which accepts only a well-formed one. It imports nothing, so the game imports it too.
 - `src/server/db.ts`: the SQLite file and its tables; it adds missing columns to a file made by an older version. Writes run events and reads them back. Schema changes are additive.
@@ -46,5 +46,5 @@
 
 ## Decisions deferred
 - How friends reach the game during the playtest (local network or a tunnel). Settle before the playtest week.
-- Light drain, oil value and floor size numbers: start with "no oil lasts 60 to 90 seconds" and tune from the first playtest.
+- Light drain, oil value and floor size numbers: start with "no oil lasts 60 to 90 seconds" and tune from the first playtest. One rule holds whatever the numbers: oil clearly grows the light on floor 1 (at least a tenth of a full light) and is worth a fixed share less on each floor deeper, so all the oil a run could ever take adds up to a bounded amount of light and every run ends, however it is played (a test plays a player who takes every oil and expects the dark within 8 minutes). Phase 2 retunes these numbers for its larger floors.
 - Sprite art versus simple shapes: shapes until the bet says the game is worth more.
