@@ -1,13 +1,13 @@
-import { type GameState, isOver, PLAYER_RADIUS, ROOM_HEIGHT, ROOM_WIDTH } from "./sim";
+import { EXIT_RADIUS, type GameState, isOver, OIL_RADIUS, PLAYER_RADIUS, ROOM_HEIGHT, ROOM_WIDTH } from "./sim";
 
-const PALE = "#f4dca8"; // the player and the words
-const RUN_TEXT = ["Arrows / WASD to move"];
+const PALE = "#f4dca8"; // the player, the exit's edge and the words
+const OIL = "#e8a33c";
 
 // The words on screen for a state, kept apart from the drawing so a test can read them. With
-// no title screen, the run is where the movement keys are shown; the death screen says how the
-// run went and which key starts the next one.
+// no title screen, the run is where the depth and the movement keys are shown; the death screen
+// says how the run went and which key starts the next one.
 export function screenText(state: GameState): readonly string[] {
-  if (!isOver(state)) return RUN_TEXT;
+  if (!isOver(state)) return [`Depth ${state.depth}`, "Arrows / WASD to move"];
   return ["The light went out", `Depth ${state.depth}`, `Time ${formatRunTime(state.time)}`, "R to go again"];
 }
 
@@ -20,7 +20,8 @@ export function draw(ctx: CanvasRenderingContext2D, state: GameState): void {
     return;
   }
 
-  // Only what lies inside the light is drawn; everything else stays black.
+  // Only what lies inside the light is drawn; everything else stays black. That includes the
+  // oil and the exit: the light is how far the player can see.
   const { x, y } = state.player;
   ctx.save();
   ctx.beginPath();
@@ -31,13 +32,28 @@ export function draw(ctx: CanvasRenderingContext2D, state: GameState): void {
   glow.addColorStop(1, "#2a1e12");
   ctx.fillStyle = glow;
   ctx.fillRect(0, 0, ROOM_WIDTH, ROOM_HEIGHT);
+
+  const { exit, oil } = state.floor;
+  const side = 2 * EXIT_RADIUS;
+  ctx.fillStyle = "#000";
+  ctx.fillRect(exit.x - EXIT_RADIUS, exit.y - EXIT_RADIUS, side, side);
+  ctx.strokeStyle = PALE;
+  ctx.lineWidth = 2;
+  ctx.strokeRect(exit.x - EXIT_RADIUS, exit.y - EXIT_RADIUS, side, side);
+  ctx.fillStyle = OIL;
+  for (const can of oil) {
+    ctx.beginPath();
+    ctx.arc(can.x, can.y, OIL_RADIUS, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
   ctx.strokeStyle = "#a08a6a";
   ctx.lineWidth = 6;
   ctx.strokeRect(0, 0, ROOM_WIDTH, ROOM_HEIGHT);
   ctx.restore();
 
-  // The keys sit small along the bottom edge, clear of the player's starting place.
-  writeLines(ctx, screenText(state), ROOM_HEIGHT - 24, 18);
+  // The depth and the keys sit small along the bottom edge, clear of the player's starting place.
+  writeLines(ctx, screenText(state), ROOM_HEIGHT - 40, 18);
 
   // The player is drawn last and outside the clip, so they stay visible as the light closes in.
   ctx.fillStyle = PALE;
