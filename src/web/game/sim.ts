@@ -26,15 +26,16 @@ const FULL_LIGHT_SECONDS = 75;
 const LIGHT_DRAIN_PER_SECOND = LIGHT_FULL / FULL_LIGHT_SECONDS;
 
 // Each floor is the one room with a few oil pickups and an exit. These are starting numbers, to
-// tune after the first playtest. Oil is worth seconds of light, stated the same way as a full light.
-// A floor's oil must give less light than walking the floor costs, or a player who collects never
-// runs out and the light stops being the clock. Taking every oil and then the exit in this room
-// costs about 5 s of walking, so 3 oil at 1.25 s each keep the light falling.
+// tune after the first playtest. Oil is worth seconds of light, stated the same way as a full light:
+// enough on floor 1 that a pickup clearly grows the light, and a fixed share less on each floor
+// deeper. All the oil a run could ever take then adds up to OIL_PER_FLOOR × OIL_SECONDS /
+// (1 − OIL_DECAY) = 200 s, so no run outlasts 75 + 200 s however it is played: the light stays
+// the clock.
 export const OIL_RADIUS = 8;
 export const EXIT_RADIUS = 18;
 const OIL_PER_FLOOR = 3;
-const OIL_SECONDS = 1.25;
-const OIL_LIGHT = LIGHT_DRAIN_PER_SECOND * OIL_SECONDS;
+const OIL_SECONDS = 10; // on floor 1
+const OIL_DECAY = 0.85; // on each floor, oil is worth this share of what it was worth one floor up
 // Items keep this far from the start and from each other, so a player standing on one touches
 // no other.
 const SPACING = 80;
@@ -104,7 +105,7 @@ export function step(state: GameState, input: Input, dt: number): GameState {
   // Oil sits SPACING apart, so one step reaches one oil at most. Taking it uses it up.
   const taken = state.floor.oil.findIndex((oil) => touches(player, oil, OIL_RADIUS));
   const floor = taken < 0 ? state.floor : { ...state.floor, oil: state.floor.oil.filter((_, i) => i !== taken) };
-  const light = Math.max(0, state.light - LIGHT_DRAIN_PER_SECOND * dt) + (taken < 0 ? 0 : OIL_LIGHT);
+  const light = Math.max(0, state.light - LIGHT_DRAIN_PER_SECOND * dt) + (taken < 0 ? 0 : oilLight(state.depth));
 
   // The exit starts the next floor one level deeper. The light goes down with the player as it
   // is: only oil grows it.
@@ -113,6 +114,11 @@ export function step(state: GameState, input: Input, dt: number): GameState {
     return { ...state, depth, time, player: START, light, floor: newFloor(state.seed, depth) };
   }
   return { ...state, time, player, light, floor };
+}
+
+// How much light one oil gives on floor `depth`.
+function oilLight(depth: number): number {
+  return LIGHT_DRAIN_PER_SECOND * OIL_SECONDS * OIL_DECAY ** (depth - 1);
 }
 
 function touches(player: Point, item: Point, radius: number): boolean {

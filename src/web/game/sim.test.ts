@@ -82,7 +82,7 @@ test("R does nothing while the light lasts", () => {
   expect(play(newRun(SEED), 10, { restart: true })).toEqual(play(newRun(SEED), 10));
 });
 
-test("once the light is out the run stays over until R starts a new run, with its own seed and floors, on the next step", () => {
+test("once the light is out the run waits for R, which starts a run with its own seed and floors", () => {
   const dark = playUntilDark();
   expect(dark.depth).toBe(1);
 
@@ -121,16 +121,23 @@ test("each floor places its oil and exit inside the room, clear of the start, fr
   }
 });
 
-test("stepping onto oil uses it up and grows the light", () => {
-  const run = newRun(SEED);
-  const oil = run.floor.oil[0]!;
-  const taken = step({ ...run, player: oil }, NOTHING, STEP_SECONDS);
-  const withoutOil = { ...run, player: oil, floor: { ...run.floor, oil: run.floor.oil.slice(1) } };
-  const without = step(withoutOil, NOTHING, STEP_SECONDS);
+test("stepping onto oil uses it up and grows the light, clearly on floor 1 and by less on each floor deeper", () => {
+  // The light one pickup adds on floor `depth`, against the same step with that oil already gone.
+  const gain = (depth: number) => {
+    const run = { ...newRun(SEED), depth, floor: newFloor(SEED, depth) };
+    const oil = run.floor.oil[0]!;
+    const taken = step({ ...run, player: oil }, NOTHING, STEP_SECONDS);
+    const withoutOil = { ...run, player: oil, floor: { ...run.floor, oil: run.floor.oil.slice(1) } };
+    expect(taken.floor.oil).toHaveLength(run.floor.oil.length - 1);
+    expect(taken.floor.oil).not.toContainEqual(oil);
+    return taken.light - step(withoutOil, NOTHING, STEP_SECONDS).light;
+  };
 
-  expect(taken.light).toBeGreaterThan(without.light);
-  expect(taken.floor.oil).toHaveLength(2);
-  expect(taken.floor.oil).not.toContainEqual(oil);
+  expect(gain(1)).toBeGreaterThanOrEqual(LIGHT_FULL / 10);
+  for (let depth = 1; depth < 10; depth++) {
+    expect(gain(depth + 1)).toBeGreaterThan(0);
+    expect(gain(depth + 1)).toBeLessThan(gain(depth));
+  }
 });
 
 test("the exit starts the next floor one level deeper and keeps the light as it was", () => {
@@ -149,8 +156,10 @@ test("the exit starts the next floor one level deeper and keeps the light as it 
 });
 
 test("a player who takes every oil and then the exit still runs out of light within 8 minutes", () => {
-  // Oil must not outpace the walking it costs, or a run that collects never ends. This player
-  // knows where everything is and takes each floor's oil, nearest first, then its exit.
+  // Oil is worth less on each floor deeper, so even the best collector runs out. The light drains
+  // by the second, so a run lasts a full light plus the oil it takes, and taking every oil is the
+  // longest run there is. This player knows where everything is and takes each floor's oil,
+  // nearest first, then its exit.
   for (let seed = 0; seed < 10; seed++) {
     let state = newRun(seed);
     while (!isOver(state) && state.time < 8 * 60) {

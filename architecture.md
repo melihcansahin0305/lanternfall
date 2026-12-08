@@ -46,5 +46,5 @@
 
 ## Decisions deferred
 - How friends reach the game during the playtest (local network or a tunnel). Settle before the playtest week.
-- Light drain, oil value and floor size numbers: start with "no oil lasts 60 to 90 seconds" and tune from the first playtest. One rule holds whatever the numbers: a floor's oil gives less light than walking the floor costs, so a player who collects still runs out (a test plays one and expects the dark within 8 minutes).
+- Light drain, oil value and floor size numbers: start with "no oil lasts 60 to 90 seconds" and tune from the first playtest. One rule holds whatever the numbers: oil clearly grows the light on floor 1 (at least a tenth of a full light) and is worth a fixed share less on each floor deeper, so all the oil a run could ever take adds up to a bounded amount of light and every run ends, however it is played (a test plays a player who takes every oil and expects the dark within 8 minutes). Phase 2 retunes these numbers for its larger floors.
 - Sprite art versus simple shapes: shapes until the bet says the game is worth more.
